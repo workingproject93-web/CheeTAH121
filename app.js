@@ -127,7 +127,8 @@ const translations = {
     accountNotFound: 'No account exists with this email. Create an account to continue.',
     wrongPassword: 'Incorrect password. You can try again or reset your password.',
     emailAlreadyRegistered: 'An account with this email already exists. Sign in instead.',
-    accountCreated: 'Account created. Check your email to verify it, then sign in.',
+    accountCreated: 'Account created. Verify your email, then wait for administrator approval before signing in.',
+    accountPending: 'Your account is waiting for administrator approval. Please try signing in again later.',
     serverUnavailable: 'Could not connect to Supabase. Check your internet connection and the Supabase project settings.',
     supabaseNotConfigured: 'Add your Supabase Project URL and Publishable key at the top of app.js.',
     invalidInput: 'Please check the information you entered.',
@@ -281,7 +282,8 @@ const translations = {
     accountNotFound: 'لا يوجد حساب بهذا البريد الإلكتروني. أنشئ حسابًا للمتابعة.',
     wrongPassword: 'كلمة المرور غير صحيحة. يمكنك المحاولة مرة أخرى أو إعادة تعيينها.',
     emailAlreadyRegistered: 'يوجد حساب بهذا البريد بالفعل. سجّل الدخول بدلًا من ذلك.',
-    accountCreated: 'تم إنشاء الحساب. تحقق من بريدك لتأكيده، ثم سجّل الدخول.',
+    accountCreated: 'تم إنشاء الحساب. تحقق من بريدك، ثم انتظر موافقة المسؤول قبل تسجيل الدخول.',
+    accountPending: 'حسابك بانتظار موافقة المسؤول. حاول تسجيل الدخول لاحقًا.',
     serverUnavailable: 'تعذّر الاتصال بخدمات Supabase. تحقق من اتصال الإنترنت وإعدادات مشروع Supabase.',
     supabaseNotConfigured: 'أضف رابط مشروع Supabase ومفتاح Publishable في أعلى ملف app.js.',
     invalidInput: 'يرجى مراجعة البيانات التي أدخلتها.',
@@ -1254,6 +1256,7 @@ const apiErrorMessages = {
   EMAIL_TAKEN: 'emailAlreadyRegistered',
   SUPABASE_NOT_CONFIGURED: 'supabaseNotConfigured',
   ACCOUNT_NOT_FOUND: 'accountNotFound',
+  ACCOUNT_PENDING: 'accountPending',
   WRONG_PASSWORD: 'wrongPassword',
   INVALID_CREDENTIALS: 'wrongPassword',
   AUTH_REQUIRED: 'serverUnavailable',
@@ -1515,10 +1518,12 @@ async function requestApi(endpoint, { method = 'POST', body } = {}) {
       body: { email: body.email, password: body.password }
     });
     storeSupabaseSession(result);
+    await ensureAccountApproved(result.user?.id);
     return { ok: true, user: normalizeSupabaseUser(result.user) };
   }
   if (endpoint === '/api/auth/me') {
     const user = await supabaseFetch('/auth/v1/user');
+    await ensureAccountApproved(user.id);
     return { ok: true, user: normalizeSupabaseUser(user) };
   }
   if (endpoint === '/api/auth/logout') {
@@ -1647,6 +1652,31 @@ async function requestApi(endpoint, { method = 'POST', body } = {}) {
     return { ok: true, conversationId };
   }
   throw new Error('NOT_FOUND');
+}
+
+async function ensureAccountApproved(userId) {
+  const query = new URLSearchParams({
+    select: 'is_approved',
+    id: `eq.${userId}`,
+    limit: '1'
+  });
+  try {
+    const profiles = await supabaseFetch(`/rest/v1/profiles?${query}`);
+    if (profiles[0]?.is_approved === true) {
+      return;
+    }
+    throw new Error('ACCOUNT_PENDING');
+  } catch (error) {
+    if (error.message !== 'ACCOUNT_PENDING') {
+      throw error;
+    }
+    try {
+      await supabaseFetch('/auth/v1/logout', { method: 'POST' });
+    } finally {
+      localStorage.removeItem(supabaseSessionKey);
+    }
+    throw error;
+  }
 }
 
 async function uploadChatAttachment(file, conversationId) {
@@ -1971,13 +2001,11 @@ signupForm.addEventListener('submit', async (e) => {
     signupPassword.value = '';
     document.getElementById('confirmPassword').value = '';
     if (result.session && result.user) {
-      enterWorkspace(result.user);
-      showToast(translations[currentLanguage()].accountCreated, 'success');
-    } else {
-      toLogin.click();
-      document.getElementById('loginEmail').value = email;
-      showToast(text.accountCreated, 'success');
+      await requestApi('/api/auth/logout');
     }
+    toLogin.click();
+    document.getElementById('loginEmail').value = email;
+    showToast(text.accountCreated, 'success');
   } catch (error) {
     if (error.message === 'EMAIL_TAKEN') {
       showToast(text.emailAlreadyRegistered, 'error', {
@@ -2027,7 +2055,9 @@ async function restoreSession() {
     const result = await requestApi('/api/auth/me', { method: 'GET' });
     enterWorkspace(result.user);
   } catch (error) {
-    if (error.message !== 'AUTH_REQUIRED') {
+    if (error.message === 'ACCOUNT_PENDING') {
+      showApiError(error);
+    } else if (error.message !== 'AUTH_REQUIRED') {
       showApiError(error);
     }
   }

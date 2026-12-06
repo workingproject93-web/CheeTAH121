@@ -12,6 +12,36 @@
 
 في GitHub افتح **Settings > Pages**، واختر **Deploy from a branch**، ثم فرع `main` والمجلد `/ (root)`.
 
+## موافقة المسؤول على الحسابات الجديدة
+
+1. شغّل [`supabase/approval.sql`](./supabase/approval.sql) مرة واحدة في Supabase **SQL Editor**. لا ترفع هذا الملف إلى GitHub؛ ارفع ملفات الموقع الثلاثة فقط.
+2. كل حساب جديد يبدأ بحالة انتظار، ولا يمكنه فتح المحادثات قبل موافقتك. الحسابات التي كانت موجودة قبل تشغيل SQL ستبقى معتمدة.
+3. لمراجعة الحسابات المنتظرة شغّل في SQL Editor:
+
+   ```sql
+   select email, name, created_at
+   from public.profiles
+   where not is_approved
+   order by created_at desc;
+   ```
+
+4. للموافقة على حساب بعينه، شغّل:
+
+   ```sql
+   update public.profiles
+   set is_approved = true
+   where lower(email) = lower('user@example.com');
+   ```
+
+   استبدل البريد بالبريد المطلوب. أخبر صاحبه أن يسجل الدخول مجددًا.
+5. لإلغاء الموافقة:
+
+   ```sql
+   update public.profiles
+   set is_approved = false
+   where lower(email) = lower('user@example.com');
+   ```
+
 ## تفعيل رمز الاستعادة إلى محادثتك الخاصة
 
 الموقع الثابت لا يستطيع إرسال رسائل Telegram بأمان وحده؛ يقوم Supabase Edge Function بإرسال الرمز إلى محادثتك الخاصة فقط. ملفات الدالة وSQL تُستخدم داخل Supabase ولا تُرفع ضمن ملفات الموقع الثلاثة.
