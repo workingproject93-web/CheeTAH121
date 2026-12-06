@@ -139,6 +139,9 @@ const translations = {
     recoveryOriginNotAllowed: 'The website origin is not allowed. Open the published HTTPS site and set SITE_URL to its exact origin in Supabase Function Secrets.',
     recoveryFunctionNotConfigured: 'The recovery function is missing required Supabase or Telegram secrets. Check its Edge Function Secrets.',
     recoveryFunctionUnavailable: 'Could not reach the Telegram recovery function. Check that it is deployed and that the website origin is allowed.',
+    recoveryNeedsHttps: 'Open the published GitHub Pages website over HTTPS. Telegram recovery cannot run from a local file.',
+    recoveryCodeRequired: 'Enter the 4-digit code sent to the administrator.',
+    recoveryCodeFormat: 'The recovery code must contain exactly 4 digits.',
     signInRequired: 'Your sign-in session has expired. Sign in again.',
     supabaseNotConfigured: 'Add your Supabase Project URL and Publishable key at the top of app.js.',
     invalidInput: 'Please check the information you entered.',
@@ -303,6 +306,9 @@ const translations = {
     recoveryOriginNotAllowed: 'عنوان الموقع غير مسموح. افتح الموقع المنشور عبر HTTPS واجعل SITE_URL في أسرار الدالة مطابقًا لأصل الموقع تمامًا.',
     recoveryFunctionNotConfigured: 'تنقص دالة الاستعادة أسرار Supabase أو Telegram. راجع Edge Function Secrets.',
     recoveryFunctionUnavailable: 'تعذّر الوصول إلى دالة استعادة Telegram. تحقق من نشرها ومن السماح بعنوان الموقع.',
+    recoveryNeedsHttps: 'افتح الموقع المنشور على GitHub Pages باستخدام HTTPS؛ استعادة Telegram لا تعمل عند فتح ملف محلي.',
+    recoveryCodeRequired: 'أدخل الرمز المكوّن من 4 أرقام الذي وصل للمسؤول.',
+    recoveryCodeFormat: 'يجب أن يتكوّن رمز الاستعادة من 4 أرقام بالضبط.',
     signInRequired: 'انتهت جلسة الدخول. سجّل الدخول مجددًا.',
     supabaseNotConfigured: 'أضف رابط مشروع Supabase ومفتاح Publishable في أعلى ملف app.js.',
     invalidInput: 'يرجى مراجعة البيانات التي أدخلتها.',
@@ -1287,6 +1293,7 @@ const apiErrorMessages = {
   RECOVERY_ORIGIN_NOT_ALLOWED: 'recoveryOriginNotAllowed',
   RECOVERY_FUNCTION_NOT_CONFIGURED: 'recoveryFunctionNotConfigured',
   RECOVERY_FUNCTION_UNAVAILABLE: 'recoveryFunctionUnavailable',
+  RECOVERY_REQUIRES_PUBLISHED_SITE: 'recoveryNeedsHttps',
   SIGN_IN_REQUIRED: 'signInRequired',
   RATE_LIMITED: 'rateLimited',
   INVALID_CODE: 'invalidCode',
@@ -1493,6 +1500,9 @@ async function uploadStorageObject(storagePath, blob, contentType) {
 }
 
 async function callTelegramRecovery(action, body) {
+  if (window.location.protocol === 'file:') {
+    throw new Error('RECOVERY_REQUIRES_PUBLISHED_SITE');
+  }
   const config = await getSupabaseConfig();
   let response;
   try {
@@ -1807,7 +1817,10 @@ function openSignup(email = '') {
 document.querySelectorAll('form').forEach((form) => {
   form.addEventListener('invalid', (e) => {
     e.preventDefault();
-    showToast(translations[document.documentElement.lang].formValidationError, 'error');
+    const text = translations[currentLanguage()];
+    showToast(e.target === resetCode
+      ? text.recoveryCodeFormat
+      : text.formValidationError, 'error');
   }, true);
 });
 
@@ -1908,7 +1921,10 @@ verifyForm.addEventListener('submit', async (e) => {
       showToast(translations[currentLanguage()].codeSentToAdmin, 'info');
     } else {
       if (!/^\d{4}$/.test(code)) {
-        throw new Error('INVALID_INPUT');
+        showToast(code ? translations[currentLanguage()].recoveryCodeFormat :
+          translations[currentLanguage()].recoveryCodeRequired, 'error');
+        resetCode.focus();
+        return;
       }
       resetCode.value = code;
       await requestApi('/api/auth/recovery/verify', {

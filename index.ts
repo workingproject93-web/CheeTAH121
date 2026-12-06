@@ -80,14 +80,14 @@ function normalizeDigits(value: string) {
 
 runtime.Deno.serve(async (request) => {
   const origin = request.headers.get('origin') || '';
+  if (request.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders(origin) });
+  }
   if (!settingsReady()) {
     return jsonResponse(origin, 500, { error: 'FUNCTION_NOT_CONFIGURED' });
   }
   if (origin !== allowedOrigin) {
-    return jsonResponse(allowedOrigin, 403, { error: 'ORIGIN_NOT_ALLOWED' });
-  }
-  if (request.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders(origin) });
+    return jsonResponse(origin, 403, { error: 'ORIGIN_NOT_ALLOWED' });
   }
   if (request.method !== 'POST') {
     return jsonResponse(origin, 405, { error: 'METHOD_NOT_ALLOWED' });
