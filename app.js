@@ -1,5 +1,6 @@
 const SUPABASE_URL = 'https://vqiqygkbdkbcgychbaup.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_GTdgyCcPU3cfx4HECbsERA_cTEv-jzC';
+// Keep Telegram chat IDs and bot tokens in Supabase Edge Function Secrets, never in this file.
 
 const authCard = document.getElementById('authCard');
 const toSignup = document.getElementById('toSignup');
@@ -99,7 +100,7 @@ const translations = {
     switchToSignup: 'Switch to Create Account',
     resetPassword: 'Reset Password',
     resetSubtitle: 'Enter your email. The administrator will send a recovery code to you through Telegram.',
-    recoveryCode: '6-digit recovery code',
+    recoveryCode: '4-digit recovery code',
     verificationCode: 'Verification Code',
     codeDigit1: 'Code digit 1',
     codeDigit2: 'Code digit 2',
@@ -131,7 +132,7 @@ const translations = {
     accountPending: 'Your account is waiting for administrator approval. Please try signing in again later.',
     serverUnavailable: 'Could not reach Supabase. Check your internet connection, then verify the project URL, API key, and browser network errors.',
     networkOffline: 'You appear to be offline. Reconnect to the internet and try again.',
-    databaseSetupRequired: 'Supabase is reachable, but its database setup is incomplete. Run schema.sql, then approval.sql, in the Supabase SQL Editor.',
+    databaseSetupRequired: 'Supabase is reachable, but its database setup is incomplete. Run the full schema.sql file in the Supabase SQL Editor.',
     accountProfileMissing: 'Your Supabase account profile is missing. Run schema.sql in the Supabase SQL Editor and check the profile creation trigger.',
     recoveryFunctionMissing: 'The Telegram recovery Edge Function is not deployed. Deploy telegram-password-reset to this Supabase project.',
     recoveryFunctionUnauthorized: 'Supabase rejected the recovery function request. Deploy telegram-password-reset with --no-verify-jwt.',
@@ -263,7 +264,7 @@ const translations = {
     switchToSignup: 'الانتقال إلى إنشاء حساب',
     resetPassword: 'إعادة تعيين كلمة المرور',
     resetSubtitle: 'أدخل بريدك الإلكتروني. سيرسل لك المسؤول رمز الاستعادة عبر Telegram.',
-    recoveryCode: 'رمز استعادة من 6 أرقام',
+    recoveryCode: 'رمز استعادة من 4 أرقام',
     verificationCode: 'رمز التحقق',
     codeDigit1: 'الخانة الأولى من الرمز',
     codeDigit2: 'الخانة الثانية من الرمز',
@@ -295,7 +296,7 @@ const translations = {
     accountPending: 'حسابك بانتظار موافقة المسؤول. حاول تسجيل الدخول لاحقًا.',
     serverUnavailable: 'تعذّر الوصول إلى Supabase. تحقق من اتصال الإنترنت، ثم راجع رابط المشروع ومفتاح API وأخطاء الشبكة في المتصفح.',
     networkOffline: 'يبدو أن اتصال الإنترنت غير متاح. اتصل بالإنترنت ثم حاول مجددًا.',
-    databaseSetupRequired: 'الاتصال بـ Supabase يعمل، لكن إعداد قاعدة البيانات غير مكتمل. شغّل schema.sql ثم approval.sql في SQL Editor داخل Supabase.',
+    databaseSetupRequired: 'الاتصال بـ Supabase يعمل، لكن إعداد قاعدة البيانات غير مكتمل. شغّل ملف schema.sql الكامل في SQL Editor داخل Supabase.',
     accountProfileMissing: 'ملف الحساب غير موجود في قاعدة بيانات Supabase. شغّل schema.sql وتحقق من مشغّل إنشاء الملفات الشخصية.',
     recoveryFunctionMissing: 'دالة استعادة Telegram غير منشورة. انشر telegram-password-reset ضمن Edge Functions في مشروع Supabase.',
     recoveryFunctionUnauthorized: 'رفض Supabase طلب دالة الاستعادة. أعد نشر telegram-password-reset باستخدام --no-verify-jwt.',
@@ -1890,6 +1891,9 @@ backToLoginAfterReset.addEventListener('click', showLogin);
 verifyForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = resetEmail.value.trim().toLowerCase();
+  const code = resetCode.value
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0));
   const submitButton = verifyForm.querySelector('[type="submit"]');
   submitButton.disabled = true;
   try {
@@ -1903,13 +1907,14 @@ verifyForm.addEventListener('submit', async (e) => {
       verifySubmit.textContent = translations[currentLanguage()].verifyCode;
       showToast(translations[currentLanguage()].codeSentToAdmin, 'info');
     } else {
-      if (!/^\d{6}$/.test(resetCode.value)) {
+      if (!/^\d{4}$/.test(code)) {
         throw new Error('INVALID_INPUT');
       }
+      resetCode.value = code;
       await requestApi('/api/auth/recovery/verify', {
-        body: { email, code: resetCode.value }
+        body: { email, code }
       });
-      recoveryResetCode = resetCode.value;
+      recoveryResetCode = code;
       verifyStep.hidden = true;
       newPasswordStep.hidden = false;
       newPassword.disabled = false;

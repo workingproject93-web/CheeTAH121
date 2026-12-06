@@ -1,4 +1,4 @@
-# رفع الموقع واستعادة كلمة المرور عبر Telegram
+# رفع الموقع وإعداد Supabase
 
 ## ملفات الموقع على GitHub
 
@@ -12,17 +12,24 @@
 
 في GitHub افتح **Settings > Pages**، واختر **Deploy from a branch**، ثم فرع `main` والمجلد `/ (root)`.
 
+## إعداد قاعدة البيانات — سكربت SQL واحد
+
+1. افتح [`supabase/schema.sql`](./supabase/schema.sql)، وانسخ **محتوى الملف كاملًا** إلى Supabase **SQL Editor** ثم اضغط **Run**.
+2. هذا السكربت يجهز الحسابات والملفات الشخصية والمحادثات والرسائل والمرفقات، ويضيف موافقة الحسابات الجديدة وجداول استعادة كلمة المرور عبر Telegram. يمكن تشغيله مرة أخرى لتحديث السياسات والدوال؛ لا يحذف المحادثات أو الحسابات.
+3. الحسابات التي كانت موجودة وقت التفعيل تبقى معتمدة، وأي حساب يُنشأ بعد ذلك يبدأ بانتظار الموافقة.
+4. لا تلصق `approval.sql` أو `telegram-recovery.sql` بعد تشغيل السكربت الكامل؛ مضمونهما موجود في `schema.sql`.
+
 ## تشخيص الاتصال بـ Supabase
 
 - افتح الموقع من رابط GitHub Pages المنشور باستخدام `https://`، وليس بفتح `index.html` مباشرة (`file://`).
 - تأكد أن رابط المشروع ومفتاح **Publishable** في أعلى `app.js` مأخوذان من المشروع نفسه في Supabase. لا تستخدم `service_role` أو مفتاحًا سريًا في الموقع.
-- شغّل `supabase/schema.sql` في SQL Editor مرة واحدة، ثم شغّل `supabase/approval.sql`. إذا كان عمود `is_approved` أو جدول `profiles` غير موجود، سيطلب الموقع إكمال إعداد قاعدة البيانات بدل إظهار خطأ اتصال عام.
+- إذا كان عمود `is_approved` أو جدول `profiles` غير موجود، أعد تشغيل سكربت `supabase/schema.sql` الكامل.
 - لاستعادة كلمة المرور عبر Telegram، انشر Edge Function `telegram-password-reset` على المشروع نفسه، واستخدم أمر النشر `supabase functions deploy telegram-password-reset --no-verify-jwt`. أضف أسرار Telegram المطلوبة أدناه.
 - يجب أن تطابق قيمة `SITE_URL` في أسرار الدالة أصل الموقع المنشور تمامًا، مثل `https://USERNAME.github.io`، دون مسار المستودع أو `/` في النهاية. إذا لم تُنشر الدالة، أو رُفض عنوان الموقع، سيعرض الموقع سببًا محددًا.
 
 ## موافقة المسؤول على الحسابات الجديدة
 
-1. شغّل [`supabase/approval.sql`](./supabase/approval.sql) مرة واحدة في Supabase **SQL Editor**. لا ترفع هذا الملف إلى GitHub؛ ارفع ملفات الموقع الثلاثة فقط.
+1. نفّذ سكربت `supabase/schema.sql` الكامل كما في القسم السابق. لا ترفع ملفات SQL إلى GitHub؛ ارفع ملفات الموقع الثلاثة فقط.
 2. كل حساب جديد يبدأ بحالة انتظار، ولا يمكنه فتح المحادثات قبل موافقتك. الحسابات التي كانت موجودة قبل تشغيل SQL ستبقى معتمدة.
 3. لمراجعة الحسابات المنتظرة شغّل في SQL Editor:
 
@@ -50,25 +57,28 @@
    where lower(email) = lower('user@example.com');
    ```
 
-## تفعيل رمز الاستعادة إلى محادثتك الخاصة
+## تفعيل رمز الاستعادة المكوّن من 4 أرقام إلى محادثتك الخاصة
 
 الموقع الثابت لا يستطيع إرسال رسائل Telegram بأمان وحده؛ يقوم Supabase Edge Function بإرسال الرمز إلى محادثتك الخاصة فقط. ملفات الدالة وSQL تُستخدم داخل Supabase ولا تُرفع ضمن ملفات الموقع الثلاثة.
 
-1. بعد تشغيل `supabase/schema.sql` الأساسي، شغّل محتوى [`supabase/telegram-recovery.sql`](./supabase/telegram-recovery.sql) مرة واحدة في Supabase **SQL Editor**.
-2. أنشئ بوتًا عبر BotFather، وافتح محادثة خاصة معه وأرسل `/start`. استخدم **Chat ID لمحادثتك الخاصة مع البوت** (عادةً رقم موجب)، وليس Bot ID أو Chat ID لمجموعة.
-3. من **Supabase > Edge Functions > Secrets** أضف:
+1. أنشئ بوتًا عبر BotFather، وافتح محادثة خاصة معه وأرسل `/start`. استخدم **Chat ID لمحادثتك الخاصة مع البوت** (عادةً رقم موجب)، وليس Bot ID أو Chat ID لمجموعة.
+2. من **Supabase > Edge Functions > Secrets** أضف:
    - `TELEGRAM_BOT_TOKEN` — رمز البوت من BotFather.
-   - `TELEGRAM_ADMIN_CHAT_ID` — Chat ID لمحادثتك الخاصة مع البوت.
+   - `TELEGRAM_ADMIN_CHAT_ID` — Chat ID لمحادثتك الخاصة مع البوت. هذا هو المكان الآمن لوضع الـ ID؛ لا تضعه في `app.js`.
    - `RESET_CODE_PEPPER` — قيمة عشوائية طويلة، 32 حرفًا على الأقل.
    - `SITE_URL` — أصل الموقع فقط، مثل `https://USERNAME.github.io`، من دون `/REPOSITORY`.
    - `SUPABASE_URL` و`SUPABASE_SERVICE_ROLE_KEY` إذا لم يكونا متوفرين تلقائيًا للدالة.
-4. انشر الدالة `telegram-password-reset` الموجودة في [`supabase/functions/telegram-password-reset/index.ts`](./supabase/functions/telegram-password-reset/index.ts) إلى Edge Functions. من مجلد المشروع، بعد تسجيل الدخول وربط المشروع باستخدام Supabase CLI:
+3. انشر الدالة `telegram-password-reset` الموجودة في [`supabase/functions/telegram-password-reset/index.ts`](./supabase/functions/telegram-password-reset/index.ts) إلى Edge Functions. من مجلد المشروع، بعد تسجيل الدخول وربط المشروع باستخدام Supabase CLI:
 
    ```sh
    supabase link --project-ref PROJECT_REF
    supabase functions deploy telegram-password-reset --no-verify-jwt
    ```
 
-5. أضف رابط GitHub Pages الكامل إلى **Supabase > Auth > URL Configuration > Redirect URLs**.
+4. أضف رابط GitHub Pages الكامل إلى **Supabase > Auth > URL Configuration > Redirect URLs**.
 
-لا تضع `TELEGRAM_BOT_TOKEN` أو `SUPABASE_SERVICE_ROLE_KEY` في GitHub أو ترسلها في المحادثة. يرسل الموقع طلب الاستعادة؛ يصل الرمز إلى محادثتك الإدارية الخاصة فقط، ثم تعطيه لصاحب الحساب. الرمز صالح 10 دقائق وله حد للمحاولات.
+لا تضع `TELEGRAM_BOT_TOKEN` أو `SUPABASE_SERVICE_ROLE_KEY` أو `TELEGRAM_ADMIN_CHAT_ID` في GitHub أو في ملفات JavaScript. يرسل الموقع طلب الاستعادة؛ يصل الرمز المكوّن من 4 أرقام إلى محادثتك الخاصة فقط، ثم تعطيه لصاحب الحساب ليدخله ويختار كلمة مرور جديدة. الرمز صالح 10 دقائق، وبحد أقصى 5 محاولات للتحقق.
+
+## تشغيل صفحة الموقع
+
+افتح رابط GitHub Pages المنشور عبر `https://` لتجربة التسجيل والدخول والاستعادة. يمكن فتح `index.html` محليًا لمعاينة التصميم فقط؛ اتصال Supabase ودالة Telegram يعملان من الموقع المنشور وبالإعدادات المذكورة أعلاه.
