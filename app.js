@@ -129,7 +129,16 @@ const translations = {
     emailAlreadyRegistered: 'An account with this email already exists. Sign in instead.',
     accountCreated: 'Account created. Verify your email, then wait for administrator approval before signing in.',
     accountPending: 'Your account is waiting for administrator approval. Please try signing in again later.',
-    serverUnavailable: 'Could not connect to Supabase. Check your internet connection and the Supabase project settings.',
+    serverUnavailable: 'Could not reach Supabase. Check your internet connection, then verify the project URL, API key, and browser network errors.',
+    networkOffline: 'You appear to be offline. Reconnect to the internet and try again.',
+    databaseSetupRequired: 'Supabase is reachable, but its database setup is incomplete. Run schema.sql, then approval.sql, in the Supabase SQL Editor.',
+    accountProfileMissing: 'Your Supabase account profile is missing. Run schema.sql in the Supabase SQL Editor and check the profile creation trigger.',
+    recoveryFunctionMissing: 'The Telegram recovery Edge Function is not deployed. Deploy telegram-password-reset to this Supabase project.',
+    recoveryFunctionUnauthorized: 'Supabase rejected the recovery function request. Deploy telegram-password-reset with --no-verify-jwt.',
+    recoveryOriginNotAllowed: 'The website origin is not allowed. Open the published HTTPS site and set SITE_URL to its exact origin in Supabase Function Secrets.',
+    recoveryFunctionNotConfigured: 'The recovery function is missing required Supabase or Telegram secrets. Check its Edge Function Secrets.',
+    recoveryFunctionUnavailable: 'Could not reach the Telegram recovery function. Check that it is deployed and that the website origin is allowed.',
+    signInRequired: 'Your sign-in session has expired. Sign in again.',
     supabaseNotConfigured: 'Add your Supabase Project URL and Publishable key at the top of app.js.',
     invalidInput: 'Please check the information you entered.',
     rateLimited: 'Too many attempts. Please wait a while and try again.',
@@ -284,7 +293,16 @@ const translations = {
     emailAlreadyRegistered: 'يوجد حساب بهذا البريد بالفعل. سجّل الدخول بدلًا من ذلك.',
     accountCreated: 'تم إنشاء الحساب. تحقق من بريدك، ثم انتظر موافقة المسؤول قبل تسجيل الدخول.',
     accountPending: 'حسابك بانتظار موافقة المسؤول. حاول تسجيل الدخول لاحقًا.',
-    serverUnavailable: 'تعذّر الاتصال بخدمات Supabase. تحقق من اتصال الإنترنت وإعدادات مشروع Supabase.',
+    serverUnavailable: 'تعذّر الوصول إلى Supabase. تحقق من اتصال الإنترنت، ثم راجع رابط المشروع ومفتاح API وأخطاء الشبكة في المتصفح.',
+    networkOffline: 'يبدو أن اتصال الإنترنت غير متاح. اتصل بالإنترنت ثم حاول مجددًا.',
+    databaseSetupRequired: 'الاتصال بـ Supabase يعمل، لكن إعداد قاعدة البيانات غير مكتمل. شغّل schema.sql ثم approval.sql في SQL Editor داخل Supabase.',
+    accountProfileMissing: 'ملف الحساب غير موجود في قاعدة بيانات Supabase. شغّل schema.sql وتحقق من مشغّل إنشاء الملفات الشخصية.',
+    recoveryFunctionMissing: 'دالة استعادة Telegram غير منشورة. انشر telegram-password-reset ضمن Edge Functions في مشروع Supabase.',
+    recoveryFunctionUnauthorized: 'رفض Supabase طلب دالة الاستعادة. أعد نشر telegram-password-reset باستخدام --no-verify-jwt.',
+    recoveryOriginNotAllowed: 'عنوان الموقع غير مسموح. افتح الموقع المنشور عبر HTTPS واجعل SITE_URL في أسرار الدالة مطابقًا لأصل الموقع تمامًا.',
+    recoveryFunctionNotConfigured: 'تنقص دالة الاستعادة أسرار Supabase أو Telegram. راجع Edge Function Secrets.',
+    recoveryFunctionUnavailable: 'تعذّر الوصول إلى دالة استعادة Telegram. تحقق من نشرها ومن السماح بعنوان الموقع.',
+    signInRequired: 'انتهت جلسة الدخول. سجّل الدخول مجددًا.',
     supabaseNotConfigured: 'أضف رابط مشروع Supabase ومفتاح Publishable في أعلى ملف app.js.',
     invalidInput: 'يرجى مراجعة البيانات التي أدخلتها.',
     rateLimited: 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.',
@@ -1259,7 +1277,16 @@ const apiErrorMessages = {
   ACCOUNT_PENDING: 'accountPending',
   WRONG_PASSWORD: 'wrongPassword',
   INVALID_CREDENTIALS: 'wrongPassword',
-  AUTH_REQUIRED: 'serverUnavailable',
+  AUTH_REQUIRED: 'signInRequired',
+  NETWORK_OFFLINE: 'networkOffline',
+  DATABASE_SETUP_REQUIRED: 'databaseSetupRequired',
+  ACCOUNT_PROFILE_MISSING: 'accountProfileMissing',
+  RECOVERY_FUNCTION_MISSING: 'recoveryFunctionMissing',
+  RECOVERY_FUNCTION_UNAUTHORIZED: 'recoveryFunctionUnauthorized',
+  RECOVERY_ORIGIN_NOT_ALLOWED: 'recoveryOriginNotAllowed',
+  RECOVERY_FUNCTION_NOT_CONFIGURED: 'recoveryFunctionNotConfigured',
+  RECOVERY_FUNCTION_UNAVAILABLE: 'recoveryFunctionUnavailable',
+  SIGN_IN_REQUIRED: 'signInRequired',
   RATE_LIMITED: 'rateLimited',
   INVALID_CODE: 'invalidCode',
   CODE_EXPIRED: 'expiredCode',
@@ -1320,6 +1347,15 @@ function storeSupabaseSession(session) {
 
 function supabaseErrorCode(error, status) {
   const message = `${error?.message || ''} ${error?.msg || ''} ${error?.code || ''}`.toLowerCase();
+  const code = String(error?.code || '').toUpperCase();
+  if (code === 'PGRST204' || code === '42703' ||
+      message.includes('is_approved') && (message.includes('column') || message.includes('schema cache'))) {
+    return 'DATABASE_SETUP_REQUIRED';
+  }
+  if (code === 'PGRST202' || code === 'PGRST205' || code === '42P01' ||
+      message.includes('could not find the table') || message.includes('relation') && message.includes('does not exist')) {
+    return 'DATABASE_SETUP_REQUIRED';
+  }
   if (error?.code === 'P0002' || message.includes('member_not_found')) {
     return 'MEMBER_NOT_FOUND';
   }
@@ -1392,7 +1428,7 @@ async function supabaseFetch(path, {
         body instanceof Blob || body instanceof ArrayBuffer ? body : JSON.stringify(body)
     });
   } catch {
-    throw new Error('SERVER_UNAVAILABLE');
+    throw new Error(navigator.onLine === false ? 'NETWORK_OFFLINE' : 'SERVER_UNAVAILABLE');
   }
 
   if (rawResponse) {
@@ -1469,7 +1505,7 @@ async function callTelegramRecovery(action, body) {
       body: JSON.stringify({ action, ...body })
     });
   } catch {
-    throw new Error('SERVER_UNAVAILABLE');
+    throw new Error(navigator.onLine === false ? 'NETWORK_OFFLINE' : 'RECOVERY_FUNCTION_UNAVAILABLE');
   }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -1486,7 +1522,16 @@ async function callTelegramRecovery(action, body) {
       throw new Error('INVALID_INPUT');
     }
     if (result.error === 'FUNCTION_NOT_CONFIGURED') {
-      throw new Error('SUPABASE_NOT_CONFIGURED');
+      throw new Error('RECOVERY_FUNCTION_NOT_CONFIGURED');
+    }
+    if (result.error === 'ORIGIN_NOT_ALLOWED' || response.status === 403) {
+      throw new Error('RECOVERY_ORIGIN_NOT_ALLOWED');
+    }
+    if (response.status === 404 || result.error === 'NOT_FOUND' || result.code === 'NOT_FOUND') {
+      throw new Error('RECOVERY_FUNCTION_MISSING');
+    }
+    if (response.status === 401) {
+      throw new Error('RECOVERY_FUNCTION_UNAUTHORIZED');
     }
     throw new Error('SERVER_ERROR');
   }
@@ -1664,6 +1709,9 @@ async function ensureAccountApproved(userId) {
     const profiles = await supabaseFetch(`/rest/v1/profiles?${query}`);
     if (profiles[0]?.is_approved === true) {
       return;
+    }
+    if (!profiles.length) {
+      throw new Error('ACCOUNT_PROFILE_MISSING');
     }
     throw new Error('ACCOUNT_PENDING');
   } catch (error) {
