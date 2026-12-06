@@ -13,6 +13,7 @@ const toggleSignupPass = document.getElementById('toggleSignupPass');
 const signupPassword = document.getElementById('signupPassword');
 
 const loginForm = document.getElementById('loginForm');
+const rememberMe = document.getElementById('rememberMe');
 const signupForm = document.getElementById('signupForm');
 const authWrapper = document.querySelector('.auth-wrapper');
 const dashboard = document.getElementById('dashboard');
@@ -82,6 +83,9 @@ let voiceRecorder = null;
 let voiceRecordingStream = null;
 let voiceRecordingChunks = [];
 let voiceRecordingChatId = null;
+let voiceRecordingCancelled = false;
+let editingMessageId = null;
+let refreshSessionPromise = null;
 
 const translations = {
   en: {
@@ -139,7 +143,7 @@ const translations = {
     recoveryOriginNotAllowed: 'The website origin is not allowed. Open the published HTTPS site and set SITE_URL to its exact origin in Supabase Function Secrets.',
     recoveryFunctionNotConfigured: 'The recovery function is missing required Supabase or Telegram secrets. Check its Edge Function Secrets.',
     recoveryFunctionUnavailable: 'Could not reach the Telegram recovery function. Check that it is deployed and that the website origin is allowed.',
-    recoveryNeedsHttps: 'Open the published GitHub Pages website over HTTPS. Telegram recovery cannot run from a local file.',
+    recoveryNeedsHttps: 'Open the published website over HTTPS. Telegram recovery cannot run from a local file.',
     recoveryCodeRequired: 'Enter the 4-digit code sent to the administrator.',
     recoveryCodeFormat: 'The recovery code must contain exactly 4 digits.',
     signInRequired: 'Your sign-in session has expired. Sign in again.',
@@ -306,7 +310,7 @@ const translations = {
     recoveryOriginNotAllowed: 'عنوان الموقع غير مسموح. افتح الموقع المنشور عبر HTTPS واجعل SITE_URL في أسرار الدالة مطابقًا لأصل الموقع تمامًا.',
     recoveryFunctionNotConfigured: 'تنقص دالة الاستعادة أسرار Supabase أو Telegram. راجع Edge Function Secrets.',
     recoveryFunctionUnavailable: 'تعذّر الوصول إلى دالة استعادة Telegram. تحقق من نشرها ومن السماح بعنوان الموقع.',
-    recoveryNeedsHttps: 'افتح الموقع المنشور على GitHub Pages باستخدام HTTPS؛ استعادة Telegram لا تعمل عند فتح ملف محلي.',
+    recoveryNeedsHttps: 'افتح الموقع المنشور باستخدام HTTPS؛ استعادة Telegram لا تعمل عند فتح ملف محلي.',
     recoveryCodeRequired: 'أدخل الرمز المكوّن من 4 أرقام الذي وصل للمسؤول.',
     recoveryCodeFormat: 'يجب أن يتكوّن رمز الاستعادة من 4 أرقام بالضبط.',
     signInRequired: 'انتهت جلسة الدخول. سجّل الدخول مجددًا.',
@@ -647,12 +651,12 @@ function renderConversation() {
     } else if (message.kind === 'image' && message.attachmentUrl) {
       const link = document.createElement('a');
       link.className = 'message-attachment-image-link';
-      link.href = `${message.attachmentUrl}?inline=1`;
+      link.href = message.attachmentUrl;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       const image = document.createElement('img');
       image.className = 'message-attachment-image';
-      image.src = `${message.attachmentUrl}?inline=1`;
+      image.src = message.attachmentUrl;
       image.alt = message.attachmentName;
       image.loading = 'lazy';
       link.append(image);
@@ -662,13 +666,15 @@ function renderConversation() {
       audio.className = 'message-attachment-audio';
       audio.controls = true;
       audio.preload = 'none';
-      audio.src = `${message.attachmentUrl}?inline=1`;
+      audio.src = message.attachmentUrl;
       audio.setAttribute('aria-label', translations[language].voiceMessage);
       bubble.append(audio);
     } else if (message.kind === 'file' && message.attachmentUrl) {
+      const downloadUrl = new URL(message.attachmentUrl);
+      downloadUrl.searchParams.set('download', message.attachmentName || 'attachment');
       const link = document.createElement('a');
       link.className = 'message-attachment-file';
-      link.href = message.attachmentUrl;
+      link.href = downloadUrl.href;
       link.setAttribute('download', message.attachmentName);
       const icon = document.createElement('i');
       icon.className = 'fa-solid fa-file-arrow-down';
@@ -762,10 +768,17 @@ async function selectChat(chatId) {
     return;
   }
   activeChatId = chatId;
+  editingMessageId = null;
   try {
     const result = await requestApi(`/api/chat/conversations/${encodeURIComponent(chatId)}/messages`, { method: 'GET' });
+    if (activeChatId !== chatId) {
+      return;
+    }
     activeMessages = result.messages;
   } catch (error) {
+    if (activeChatId !== chatId) {
+      return;
+    }
     showApiError(error);
     activeMessages = [];
   }
@@ -777,6 +790,8 @@ async function selectChat(chatId) {
 function showAppLauncher() {
   window.clearInterval(chatPollTimer);
   chatPollTimer = undefined;
+  discardVoiceRecording();
+  editingMessageId = null;
   document.body.classList.remove('whatsapp-active');
   whatsappApp.hidden = true;
   appLauncher.hidden = false;
@@ -809,20 +824,30 @@ async function refreshConversations() {
   if (!chatConversations.some((chat) => chat.id === activeChatId)) {
     activeChatId = chatConversations[0]?.id || null;
     activeMessages = [];
+    editingMessageId = null;
   }
   renderChatList();
-  renderConversation();
+  if (editingMessageId === null || !messageList.querySelector('.message-edit-form')) {
+    renderConversation();
+  }
 }
 
 async function refreshActiveMessages() {
-  if (!activeChatId) {
+  const requestedChatId = activeChatId;
+  if (!requestedChatId) {
     activeMessages = [];
+    editingMessageId = null;
     renderConversation();
     return;
   }
-  const result = await requestApi(`/api/chat/conversations/${encodeURIComponent(activeChatId)}/messages`, { method: 'GET' });
+  const result = await requestApi(`/api/chat/conversations/${encodeURIComponent(requestedChatId)}/messages`, { method: 'GET' });
+  if (activeChatId !== requestedChatId) {
+    return;
+  }
   activeMessages = result.messages;
-  renderConversation();
+  if (editingMessageId === null || !messageList.querySelector('.message-edit-form')) {
+    renderConversation();
+  }
 }
 
 async function refreshChatWorkspace() {
@@ -1004,10 +1029,14 @@ async function handleMessageAction(action, message) {
       }
       const result = await requestApi(endpoint, { method: 'DELETE', body: {} });
       if (result.attachmentPath) {
-        await supabaseFetch(
-          `/storage/v1/object/${chatAttachmentBucket}/${result.attachmentPath.split('/').map(encodeURIComponent).join('/')}`,
-          { method: 'DELETE', rawResponse: true }
-        );
+        try {
+          await supabaseFetch(
+            `/storage/v1/object/${chatAttachmentBucket}/${result.attachmentPath.split('/').map(encodeURIComponent).join('/')}`,
+            { method: 'DELETE', rawResponse: true }
+          );
+        } catch {
+          // Message is already marked deleted in DB; ignore missing storage object.
+        }
         signedAttachmentUrls.delete(result.attachmentPath);
       }
       showToast(translations[currentLanguage()].messageDeleted, 'success');
@@ -1034,6 +1063,7 @@ function startInlineMessageEdit(message) {
     return;
   }
 
+  editingMessageId = message.id;
   bubble.replaceChildren();
   const form = document.createElement('form');
   form.className = 'message-edit-form';
@@ -1047,7 +1077,10 @@ function startInlineMessageEdit(message) {
   cancel.type = 'button';
   cancel.className = 'message-edit-cancel';
   cancel.textContent = translations[currentLanguage()].cancelEdit;
-  cancel.addEventListener('click', renderConversation);
+  cancel.addEventListener('click', () => {
+    editingMessageId = null;
+    renderConversation();
+  });
   const save = document.createElement('button');
   save.type = 'submit';
   save.className = 'message-edit-save';
@@ -1067,6 +1100,7 @@ function startInlineMessageEdit(message) {
         method: 'PATCH',
         body: { body }
       });
+      editingMessageId = null;
       showToast(translations[currentLanguage()].messageSaved, 'success');
       await refreshActiveMessages();
       await refreshConversations();
@@ -1088,8 +1122,26 @@ attachmentInput.addEventListener('change', async () => {
   await sendChatAttachment(file);
 });
 
+function discardVoiceRecording() {
+  voiceRecordingCancelled = true;
+  if (voiceRecorder?.state === 'recording') {
+    voiceRecorder.stop();
+  } else {
+    voiceRecordingStream?.getTracks().forEach((track) => track.stop());
+    voiceRecordingStream = null;
+    voiceRecorder = null;
+    voiceRecordingChunks = [];
+    voiceRecordingChatId = null;
+    recordVoiceButton.disabled = !activeChatId;
+    recordVoiceButton.classList.remove('is-recording');
+    recordVoiceButton.setAttribute('aria-label', translations[currentLanguage()].recordVoice);
+    recordVoiceButton.title = translations[currentLanguage()].recordVoice;
+  }
+}
+
 async function toggleVoiceRecording() {
   if (voiceRecorder?.state === 'recording') {
+    voiceRecordingCancelled = false;
     voiceRecorder.stop();
     recordVoiceButton.disabled = true;
     return;
@@ -1110,33 +1162,41 @@ async function toggleVoiceRecording() {
       ? ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
         .find((type) => MediaRecorder.isTypeSupported(type))
       : undefined;
-    voiceRecorder = new MediaRecorder(voiceRecordingStream, mimeType ? { mimeType } : undefined);
+    const recorder = new MediaRecorder(voiceRecordingStream, mimeType ? { mimeType } : undefined);
+    voiceRecorder = recorder;
     voiceRecordingChatId = conversationId;
     voiceRecordingChunks = [];
-    voiceRecorder.addEventListener('dataavailable', (event) => {
+    voiceRecordingCancelled = false;
+    recorder.addEventListener('dataavailable', (event) => {
       if (event.data.size) {
         voiceRecordingChunks.push(event.data);
       }
     });
-    voiceRecorder.addEventListener('stop', async () => {
+    recorder.addEventListener('stop', async () => {
       voiceRecordingStream?.getTracks().forEach((track) => track.stop());
       voiceRecordingStream = null;
-      recordVoiceButton.disabled = false;
+      voiceRecorder = null;
+      recordVoiceButton.disabled = !activeChatId;
       recordVoiceButton.classList.remove('is-recording');
       recordVoiceButton.setAttribute('aria-label', translations[currentLanguage()].recordVoice);
       recordVoiceButton.title = translations[currentLanguage()].recordVoice;
-      const blob = new Blob(voiceRecordingChunks, { type: voiceRecorder.mimeType || 'audio/webm' });
+      const chunks = voiceRecordingChunks;
+      const targetChatId = voiceRecordingChatId;
+      const wasCancelled = voiceRecordingCancelled;
       voiceRecordingChunks = [];
+      voiceRecordingChatId = null;
+      voiceRecordingCancelled = false;
+      if (wasCancelled || !chunks.length || !targetChatId) {
+        return;
+      }
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
       if (!blob.size) {
-        voiceRecordingChatId = null;
         return;
       }
       const extension = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'm4a' : 'webm';
-      const targetChatId = voiceRecordingChatId;
-      voiceRecordingChatId = null;
       await sendChatAttachment(new File([blob], `voice-message.${extension}`, { type: blob.type }), targetChatId);
     }, { once: true });
-    voiceRecorder.start();
+    recorder.start();
     recordVoiceButton.disabled = false;
     recordVoiceButton.classList.add('is-recording');
     recordVoiceButton.setAttribute('aria-label', translations[currentLanguage()].stopVoice);
@@ -1144,8 +1204,10 @@ async function toggleVoiceRecording() {
   } catch (error) {
     voiceRecordingStream?.getTracks().forEach((track) => track.stop());
     voiceRecordingStream = null;
+    voiceRecorder = null;
     voiceRecordingChatId = null;
-    recordVoiceButton.disabled = false;
+    voiceRecordingChunks = [];
+    recordVoiceButton.disabled = !activeChatId;
     showToast(translations[currentLanguage()].voiceRecordingUnavailable, 'error');
   }
 }
@@ -1307,7 +1369,8 @@ const apiErrorMessages = {
   SERVER_ERROR: 'serverUnavailable'
 };
 
-const supabaseSessionKey = 'pi5.supabase.session';
+const supabaseSessionKey = 'pi6.supabase.session';
+const legacySupabaseSessionKey = 'pi5.supabase.session';
 const chatAttachmentBucket = 'chat-attachments';
 let supabaseConfig;
 let signedAttachmentUrls = new Map();
@@ -1318,12 +1381,14 @@ async function getSupabaseConfig() {
   }
   supabaseConfig = {
     supabaseUrl: SUPABASE_URL.replace(/\/+$/, ''),
-    supabasePublishableKey: SUPABASE_PUBLISHABLE_KEY
+    supabasePublishableKey: SUPABASE_PUBLISHABLE_KEY.trim()
   };
+  const validKey = supabaseConfig.supabasePublishableKey.startsWith('sb_publishable_') ||
+    /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(supabaseConfig.supabasePublishableKey);
   if (typeof supabaseConfig.supabaseUrl !== 'string' ||
       typeof supabaseConfig.supabasePublishableKey !== 'string' ||
-      !/^https:\/\/[a-z\d-]+\.supabase\.co$/i.test(supabaseConfig.supabaseUrl) ||
-      !supabaseConfig.supabasePublishableKey.startsWith('sb_publishable_')) {
+      !/^https:\/\/[a-z\d.-]+$/i.test(supabaseConfig.supabaseUrl) ||
+      !validKey) {
     supabaseConfig = null;
     throw new Error('SUPABASE_NOT_CONFIGURED');
   }
@@ -1331,30 +1396,48 @@ async function getSupabaseConfig() {
 }
 
 function readSupabaseSession() {
-  try {
-    const stored = localStorage.getItem(supabaseSessionKey);
-    return stored ? JSON.parse(stored) : null;
-  } catch {
-    localStorage.removeItem(supabaseSessionKey);
-    return null;
+  for (const storage of [localStorage, sessionStorage]) {
+    for (const key of [supabaseSessionKey, legacySupabaseSessionKey]) {
+      try {
+        const stored = storage.getItem(key);
+        if (!stored) {
+          continue;
+        }
+        const parsed = JSON.parse(stored);
+        if (parsed?.access_token) {
+          return { ...parsed, _persisted: storage === localStorage };
+        }
+      } catch {
+        storage.removeItem(key);
+      }
+    }
   }
+  return null;
 }
 
-function storeSupabaseSession(session) {
+function storeSupabaseSession(session, remember = true) {
+  localStorage.removeItem(legacySupabaseSessionKey);
+  sessionStorage.removeItem(legacySupabaseSessionKey);
   if (!session?.access_token) {
     localStorage.removeItem(supabaseSessionKey);
+    sessionStorage.removeItem(supabaseSessionKey);
     return null;
   }
+  const { _persisted, ...cleanSession } = session;
+  const persist = typeof remember === 'boolean' ? remember : _persisted !== false;
   const normalized = {
-    ...session,
-    expires_at: session.expires_at || Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600)
+    ...cleanSession,
+    expires_at: cleanSession.expires_at || Math.floor(Date.now() / 1000) + Number(cleanSession.expires_in || 3600)
   };
-  localStorage.setItem(supabaseSessionKey, JSON.stringify(normalized));
-  return normalized;
+  const targetStorage = persist ? localStorage : sessionStorage;
+  const otherStorage = persist ? sessionStorage : localStorage;
+  otherStorage.removeItem(supabaseSessionKey);
+  targetStorage.setItem(supabaseSessionKey, JSON.stringify(normalized));
+  return { ...normalized, _persisted: persist };
 }
 
-function supabaseErrorCode(error, status) {
-  const message = `${error?.message || ''} ${error?.msg || ''} ${error?.code || ''}`.toLowerCase();
+function supabaseErrorCode(error, status, { tokenRequired = false } = {}) {
+  const message = `${error?.message || ''} ${error?.msg || ''} ${error?.error_description || ''} ${error?.code || ''}`.toLowerCase();
   const code = String(error?.code || '').toUpperCase();
   if (code === 'PGRST204' || code === '42703' ||
       message.includes('is_approved') && (message.includes('column') || message.includes('schema cache'))) {
@@ -1383,6 +1466,9 @@ function supabaseErrorCode(error, status) {
   if (status === 429) {
     return 'RATE_LIMITED';
   }
+  if (status === 401 && tokenRequired) {
+    return 'AUTH_REQUIRED';
+  }
   if (status === 401 || message.includes('invalid login credentials') ||
       message.includes('invalid_credentials') || message.includes('invalid_grant')) {
     return 'WRONG_PASSWORD';
@@ -1393,34 +1479,55 @@ function supabaseErrorCode(error, status) {
   return error?.code || 'SERVER_ERROR';
 }
 
+async function refreshSupabaseSession(session) {
+  if (!session?.refresh_token) {
+    storeSupabaseSession(null);
+    throw new Error('AUTH_REQUIRED');
+  }
+  if (!refreshSessionPromise) {
+    refreshSessionPromise = (async () => {
+      try {
+        const refreshed = await supabaseFetch('/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST',
+          body: { refresh_token: session.refresh_token },
+          tokenRequired: false,
+          skipAuthSession: true
+        });
+        return storeSupabaseSession(refreshed, session._persisted !== false);
+      } catch (error) {
+        if (['WRONG_PASSWORD', 'INVALID_INPUT', 'AUTH_REQUIRED'].includes(error.message)) {
+          storeSupabaseSession(null);
+          throw new Error('AUTH_REQUIRED');
+        }
+        throw error;
+      } finally {
+        refreshSessionPromise = null;
+      }
+    })();
+  }
+  return refreshSessionPromise;
+}
+
 async function supabaseFetch(path, {
   method = 'GET',
   body,
   tokenRequired = true,
+  skipAuthSession = false,
   headers = {},
   rawResponse = false
 } = {}) {
   const config = await getSupabaseConfig();
-  let session = readSupabaseSession();
+  let session = skipAuthSession ? null : readSupabaseSession();
   if (tokenRequired && !session?.access_token) {
     throw new Error('AUTH_REQUIRED');
   }
-  if (tokenRequired && session.expires_at * 1000 < Date.now() + 30000) {
-    if (!session.refresh_token) {
-      localStorage.removeItem(supabaseSessionKey);
-      throw new Error('AUTH_REQUIRED');
-    }
-    const refreshed = await supabaseFetch('/auth/v1/token?grant_type=refresh_token', {
-      method: 'POST',
-      body: { refresh_token: session.refresh_token },
-      tokenRequired: false
-    });
-    session = storeSupabaseSession(refreshed);
+  if (tokenRequired && Number(session.expires_at || 0) * 1000 < Date.now() + 30000) {
+    session = await refreshSupabaseSession(session);
   }
 
   const requestHeaders = {
     apikey: config.supabasePublishableKey,
-    Authorization: `Bearer ${tokenRequired ? session.access_token : session?.access_token || config.supabasePublishableKey}`,
+    Authorization: `Bearer ${tokenRequired ? session.access_token : (!skipAuthSession && session?.access_token) || config.supabasePublishableKey}`,
     ...headers
   };
   if (body !== undefined && !(body instanceof Blob) && !(body instanceof ArrayBuffer)) {
@@ -1442,7 +1549,10 @@ async function supabaseFetch(path, {
   if (rawResponse) {
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(supabaseErrorCode(error, response.status));
+      if (response.status === 401 && tokenRequired) {
+        storeSupabaseSession(null);
+      }
+      throw new Error(supabaseErrorCode(error, response.status, { tokenRequired }));
     }
     return response;
   }
@@ -1450,9 +1560,9 @@ async function supabaseFetch(path, {
   const result = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401 && tokenRequired) {
-      localStorage.removeItem(supabaseSessionKey);
+      storeSupabaseSession(null);
     }
-    throw new Error(supabaseErrorCode(result, response.status));
+    throw new Error(supabaseErrorCode(result, response.status, { tokenRequired }));
   }
   return result;
 }
@@ -1480,8 +1590,15 @@ async function signStorageUrl(storagePath) {
     `/storage/v1/object/sign/${chatAttachmentBucket}/${storagePath.split('/').map(encodeURIComponent).join('/')}`,
     { method: 'POST', body: { expiresIn: 3600 } }
   );
+  const rawSignedUrl = result?.signedURL || result?.signedUrl || '';
+  if (!rawSignedUrl) {
+    return null;
+  }
   const config = await getSupabaseConfig();
-  const url = new URL(result.signedURL, config.supabaseUrl).href;
+  const normalizedPath = rawSignedUrl.startsWith('http') || rawSignedUrl.startsWith('/storage/v1/')
+    ? rawSignedUrl
+    : `/storage/v1${rawSignedUrl.startsWith('/') ? '' : '/'}${rawSignedUrl}`;
+  const url = new URL(normalizedPath, config.supabaseUrl).href;
   signedAttachmentUrls.set(storagePath, { url, expiresAt: Date.now() + 3500000 });
   return url;
 }
@@ -1555,15 +1672,16 @@ async function requestApi(endpoint, { method = 'POST', body } = {}) {
     const result = await supabaseFetch(`/auth/v1/signup?redirect_to=${redirect}`, {
       method: 'POST',
       tokenRequired: false,
+      skipAuthSession: true,
       body: {
         email: body.email,
         password: body.password,
         data: { full_name: body.name }
       },
-      headers: { 'X-Client-Info': 'pi5-workspace' }
+      headers: { 'X-Client-Info': 'pi6-workspace' }
     });
     if (result?.access_token) {
-      storeSupabaseSession(result);
+      storeSupabaseSession(result, false);
     }
     return { ok: true, user: result?.user ? normalizeSupabaseUser(result.user) : null, session: Boolean(result?.access_token) };
   }
@@ -1571,9 +1689,10 @@ async function requestApi(endpoint, { method = 'POST', body } = {}) {
     const result = await supabaseFetch('/auth/v1/token?grant_type=password', {
       method: 'POST',
       tokenRequired: false,
+      skipAuthSession: true,
       body: { email: body.email, password: body.password }
     });
-    storeSupabaseSession(result);
+    storeSupabaseSession(result, Boolean(rememberMe?.checked));
     await ensureAccountApproved(result.user?.id);
     return { ok: true, user: normalizeSupabaseUser(result.user) };
   }
@@ -1585,8 +1704,10 @@ async function requestApi(endpoint, { method = 'POST', body } = {}) {
   if (endpoint === '/api/auth/logout') {
     try {
       await supabaseFetch('/auth/v1/logout', { method: 'POST' });
+    } catch {
+      // Ignore remote logout failures when clearing local session.
     } finally {
-      localStorage.removeItem(supabaseSessionKey);
+      storeSupabaseSession(null);
     }
     return { ok: true };
   }
@@ -1731,8 +1852,10 @@ async function ensureAccountApproved(userId) {
     }
     try {
       await supabaseFetch('/auth/v1/logout', { method: 'POST' });
+    } catch {
+      // Ignore logout failure while rejecting unapproved account.
     } finally {
-      localStorage.removeItem(supabaseSessionKey);
+      storeSupabaseSession(null);
     }
     throw error;
   }
@@ -1901,6 +2024,17 @@ forgotPassword.addEventListener('click', (e) => {
 backToLogin.addEventListener('click', showLogin);
 backToLoginAfterReset.addEventListener('click', showLogin);
 
+resetCode.addEventListener('input', () => {
+  const normalized = resetCode.value
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0))
+    .replace(/\D/g, '')
+    .slice(0, 4);
+  if (resetCode.value !== normalized) {
+    resetCode.value = normalized;
+  }
+});
+
 verifyForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = resetEmail.value.trim().toLowerCase();
@@ -1974,17 +2108,26 @@ resetPasswordForm.addEventListener('submit', async (e) => {
   const submitButton = resetPasswordForm.querySelector('button[type="submit"]');
   submitButton.disabled = true;
   try {
-    await requestApi('/api/auth/recovery/reset', {
-      body: {
-        email: resetEmail.value.trim().toLowerCase(),
-        code: recoveryResetCode,
-        password: newPassword.value
-      }
-    });
-    document.getElementById('loginEmail').value = resetEmail.value.trim();
+    if (recoveryResetCode) {
+      await requestApi('/api/auth/recovery/reset', {
+        body: {
+          email: resetEmail.value.trim().toLowerCase(),
+          code: recoveryResetCode,
+          password: newPassword.value
+        }
+      });
+    } else {
+      await supabaseFetch('/auth/v1/user', {
+        method: 'PUT',
+        body: { password: newPassword.value }
+      });
+    }
+    if (resetEmail.value.trim()) {
+      document.getElementById('loginEmail').value = resetEmail.value.trim();
+    }
     showLogin();
     storeSupabaseSession(null);
-    showToast(translations[document.documentElement.lang].passwordResetSuccess, 'success');
+    showToast(translations[currentLanguage()].passwordResetSuccess, 'success');
   } catch (error) {
     showApiError(error);
   } finally {
@@ -2030,6 +2173,10 @@ logoutButton.addEventListener('click', async () => {
     await requestApi('/api/auth/logout');
     window.clearInterval(chatPollTimer);
     chatPollTimer = undefined;
+    discardVoiceRecording();
+    editingMessageId = null;
+    signedAttachmentUrls.clear();
+    chatSearch.value = '';
     dashboard.hidden = true;
     whatsappApp.hidden = true;
     appLauncher.hidden = false;
@@ -2100,6 +2247,14 @@ async function restoreSession() {
 
   try {
     const authParams = new URLSearchParams(window.location.hash.slice(1));
+    const authError = authParams.get('error');
+    if (authError) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      const errorCode = authParams.get('error_code');
+      const key = errorCode === 'otp_expired' ? 'expiredCode' : 'signInRequired';
+      showToast(translations[currentLanguage()][key], 'error');
+      return;
+    }
     const accessToken = authParams.get('access_token');
     const recoveryLink = authParams.get('type') === 'recovery';
     if (accessToken) {

@@ -150,7 +150,7 @@ body.dashboard-active {
   padding: 14px 16px;
   overflow: hidden;
   border: 1px solid var(--inset-light);
-  border-left: 4px solid var(--toast-accent);
+  border-inline-start: 4px solid var(--toast-accent);
   border-radius: 17px;
   background: var(--bg-color);
   color: var(--text-main);
@@ -204,7 +204,8 @@ body.dashboard-active {
 }
 
 .toast-action {
-  margin: -4px 0 0 48px;
+  flex-shrink: 0;
+  margin: 0;
   padding: 5px 10px;
   border: 0;
   border-radius: 8px;
@@ -724,6 +725,10 @@ body.dark-mode .pinned-message-banner {
 html[dir="rtl"] .whatsapp-nav-button i,
 html[dir="rtl"] .contact-picker-arrow {
   transform: rotate(180deg);
+}
+
+html[dir="rtl"] .app-tile-arrow i {
+  transform: scaleX(-1);
 }
 
 body.whatsapp-active {
@@ -1899,6 +1904,30 @@ input[type="email"] {
   z-index: 40;
 }
 
+html[dir="rtl"] .input-group input:not([type="email"]) {
+  padding: 10px 18px 0 44px;
+}
+
+html[dir="rtl"] .input-group input[type="email"] {
+  padding: 10px 18px 0 18px;
+}
+
+html[dir="rtl"] .input-group label {
+  left: auto;
+  right: 18px;
+}
+
+html[dir="rtl"] .input-group input:focus + label,
+html[dir="rtl"] .input-group input:not(:placeholder-shown) + label {
+  left: auto;
+  right: 14px;
+}
+
+html[dir="rtl"] .password-toggle {
+  right: auto;
+  left: 14px;
+}
+
 .login-content {
   width: 100%;
 }
@@ -2002,7 +2031,7 @@ input[type="email"] {
 .recovery-notice {
   margin: -10px 0 18px;
   padding: 10px 12px;
-  border-left: 3px solid var(--accent-primary);
+  border-inline-start: 3px solid var(--accent-primary);
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent-primary) 9%, var(--bg-color));
   color: var(--text-muted);
