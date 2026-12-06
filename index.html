@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Welcome - Login & Create Account</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Theme Toggle Button (Top Left) -->
+  <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle Dark and Light Mode" title="Switch Theme">
+    <i class="fa-solid fa-moon" id="themeIcon"></i>
+  </button>
+  <div class="language-switch" id="languageSwitch" role="group" aria-label="Choose language">
+    <button type="button" class="language-option" id="languageArabic" lang="ar">AR</button>
+    <span class="language-divider" aria-hidden="true"></span>
+    <button type="button" class="language-option is-active" id="languageEnglish" lang="en" aria-pressed="true">EN</button>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span class="toast-icon" id="toastIcon" aria-hidden="true">
+      <i class="fa-solid fa-circle-info"></i>
+    </span>
+    <p class="toast-message" id="toastMessage"></p>
+    <button class="toast-action" id="toastAction" type="button" hidden></button>
+    <button class="toast-close" id="toastClose" type="button" aria-label="Dismiss message">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+    <span class="toast-progress" aria-hidden="true"></span>
+  </div>
+
+  <!-- Floating Background Circles -->
+  <div class="bg-circle bg1"></div>
+  <div class="bg-circle bg2"></div>
+  <div class="bg-circle bg3"></div>
+
+  <div class="auth-wrapper">
+    <div class="auth-card" id="authCard">
+      <!-- Login Panel (Front) -->
+      <div class="form-panel login-panel">
+        <div class="login-content" id="loginContent">
+          <div class="logo">
+            <i class="fa-solid fa-lock"></i>
+          </div>
+          <h1 data-i18n="welcome">Welcome</h1>
+          <p class="subtitle" data-i18n="loginSubtitle">Login to continue your journey</p>
+
+          <form id="loginForm">
+            <div class="input-group">
+              <span class="glow-window"><span class="electric-glow"></span></span>
+              <input type="email" id="loginEmail" placeholder=" " required />
+              <label for="loginEmail" data-i18n="emailAddress">Email Address</label>
+            </div>
+
+            <div class="input-group">
+              <span class="glow-window"><span class="electric-glow"></span></span>
+              <input type="password" id="loginPassword" placeholder=" " maxlength="128" required />
+              <label for="loginPassword" data-i18n="password">Password</label>
+              <button type="button" class="password-toggle" id="toggleLoginPass" aria-label="Toggle Login Password" data-i18n-aria="toggleLoginPassword">
+                <i class="fa-regular fa-eye"></i>
+              </button>
+            </div>
+
+            <div class="options">
+              <label class="checkbox">
+                <input type="checkbox" id="rememberMe" />
+                <span data-i18n="rememberMe">Remember me</span>
+              </label>
+              <a href="#" id="forgotPassword" data-i18n="forgotPassword">Forgot Password?</a>
+            </div>
+
+            <button type="submit" class="main-btn" data-i18n="login">Login</button>
+          </form>
+
+          <div class="switch-area">
+            <span data-i18n="noAccount">Don't have an account?</span>
+            <button type="button" class="switch-circle" id="toSignup" aria-label="Switch to Create Account" data-i18n-aria="switchToSignup">
+              <i class="fa-solid fa-plus"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="forgot-flow" id="forgotFlow" aria-live="polite">
+          <section class="forgot-step" id="verifyStep">
+            <div class="logo">
+              <i class="fa-solid fa-envelope"></i>
+            </div>
+            <h1 data-i18n="resetPassword">Reset Password</h1>
+            <p class="subtitle" data-i18n="resetSubtitle">Enter your email and we’ll send a password reset link.</p>
+            <form id="verifyForm">
+              <div class="input-group">
+                <span class="glow-window"><span class="electric-glow"></span></span>
+                <input type="email" id="resetEmail" placeholder=" " required />
+                <label for="resetEmail" data-i18n="emailAddress">Email Address</label>
+              </div>
+
+              <div class="verification-code-fields" id="recoveryNotice" hidden>
+                <p class="recovery-notice" data-i18n="recoveryEmailSent">If this email has an account, a password reset link was sent to it.</p>
+                <div class="input-group">
+                  <span class="glow-window"><span class="electric-glow"></span></span>
+                  <input type="text" id="resetCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder=" " disabled required />
+                  <label for="resetCode" data-i18n="recoveryCode">6-digit recovery code</label>
+                </div>
+              </div>
+
+              <button type="submit" class="main-btn" id="verifySubmit" data-i18n="sendRecoveryCode">Send Reset Link</button>
+            </form>
+
+            <button type="button" class="back-link resend-code" id="resendRecoveryCode" data-i18n="resendCode" hidden>Send another code</button>
+            <button type="button" class="back-link" id="backToLogin" data-i18n="backToLogin">Back to Login</button>
+          </section>
+
+          <section class="forgot-step" id="newPasswordStep" hidden>
+            <div class="logo">
+              <i class="fa-solid fa-key"></i>
+            </div>
+            <h1 data-i18n="newPasswordTitle">New Password</h1>
+            <p class="subtitle" data-i18n="newPasswordSubtitle">Choose and confirm your new password</p>
+
+            <form id="resetPasswordForm">
+              <div class="input-group">
+                <span class="glow-window"><span class="electric-glow"></span></span>
+                <input type="password" id="newPassword" placeholder=" " minlength="8" maxlength="128" required disabled />
+                <label for="newPassword" data-i18n="newPassword">New Password</label>
+                <button type="button" class="password-toggle" id="toggleNewPass" aria-label="Toggle New Password" data-i18n-aria="toggleNewPassword">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+
+              <div class="input-group">
+                <span class="glow-window"><span class="electric-glow"></span></span>
+                <input type="password" id="confirmNewPassword" placeholder=" " minlength="8" maxlength="128" required disabled />
+                <label for="confirmNewPassword" data-i18n="confirmNewPassword">Confirm New Password</label>
+                <button type="button" class="password-toggle" id="toggleConfirmNewPass" aria-label="Toggle Password Confirmation" data-i18n-aria="togglePasswordConfirmation">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+
+              <button type="submit" class="main-btn" data-i18n="resetPassword">Reset Password</button>
+            </form>
+
+            <button type="button" class="back-link" id="backToLoginAfterReset" data-i18n="backToLogin">Back to Login</button>
+          </section>
+        </div>
+      </div>
+
+      <!-- Create Account Panel (Back) -->
+      <div class="form-panel signup-panel">
+        <div class="logo">
+          <i class="fa-solid fa-user-plus"></i>
+        </div>
+        <h1 data-i18n="createAccount">Create Account</h1>
+        <!-- <p class="subtitle">Start your journey with us</p> -->
+
+        <form id="signupForm">
+          <div class="input-group">
+            <span class="glow-window"><span class="electric-glow"></span></span>
+            <input type="text" id="signupName" placeholder=" " maxlength="100" required />
+            <label for="signupName" data-i18n="fullName">Full Name</label>
+          </div>
+
+          <div class="input-group">
+            <span class="glow-window"><span class="electric-glow"></span></span>
+            <input type="email" id="signupEmail" placeholder=" " required />
+            <label for="signupEmail" data-i18n="emailAddress">Email Address</label>
+          </div>
+
+          <div class="input-group">
+            <span class="glow-window"><span class="electric-glow"></span></span>
+            <input type="password" id="signupPassword" placeholder=" " minlength="8" maxlength="128" required />
+            <label for="signupPassword" data-i18n="password">Password</label>
+            <button type="button" class="password-toggle" id="toggleSignupPass" aria-label="Toggle Signup Password" data-i18n-aria="toggleSignupPassword">
+              <i class="fa-regular fa-eye"></i>
+            </button>
+          </div>
+
+          <div class="input-group">
+            <span class="glow-window"><span class="electric-glow"></span></span>
+            <input type="password" id="confirmPassword" placeholder=" " required />
+            <label for="confirmPassword" data-i18n="confirmPassword">Confirm Password</label>
+            <button type="button" class="password-toggle" id="toggleConfirmSignupPass" aria-label="Toggle Password Confirmation" data-i18n-aria="togglePasswordConfirmation">
+              <i class="fa-regular fa-eye"></i>
+            </button>
+          </div>
+
+          <button type="submit" class="main-btn" data-i18n="createAccountButton">CREATE ACCOUNT</button>
+        </form>
+
+        <div class="switch-area">
+          <span data-i18n="alreadyAccount">Already have an account?</span>
+          <button type="button" class="switch-circle" id="toLogin" aria-label="Switch to Login" data-i18n-aria="switchToLogin">
+            <i class="fa-solid fa-arrow-left"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main class="dashboard" id="dashboard" hidden aria-labelledby="dashboardTitle">
+    <section class="app-launcher" id="appLauncher" aria-labelledby="dashboardTitle">
+      <header class="launcher-header">
+        <div class="launcher-welcome">
+          <div class="dashboard-avatar" aria-hidden="true">
+            <i class="fa-solid fa-user"></i>
+          </div>
+          <div class="dashboard-intro">
+            <p class="dashboard-eyebrow" data-i18n="dashboardEyebrow">YOUR ACCOUNT</p>
+            <h1 id="dashboardTitle" data-i18n="dashboardTitle">Welcome back</h1>
+            <p class="dashboard-description" id="dashboardGreeting" data-i18n="dashboardGreeting">You are signed in as</p>
+            <p class="dashboard-email" id="dashboardEmail"></p>
+          </div>
+        </div>
+        <button type="button" class="launcher-logout" id="logoutButton">
+          <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
+          <span data-i18n="logout">Log out</span>
+        </button>
+      </header>
+
+      <div class="launcher-title">
+        <div>
+          <p class="dashboard-eyebrow" data-i18n="appShelfEyebrow">YOUR WORKSPACE</p>
+          <h2 data-i18n="appShelfTitle">Choose an app</h2>
+        </div>
+        <span class="apps-count" data-i18n="appShelfCount">1 app ready</span>
+      </div>
+
+      <div class="app-grid">
+        <button type="button" class="app-tile whatsapp-tile" id="openWhatsApp">
+          <span class="app-tile-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span>
+          <span class="app-tile-copy">
+            <strong>WhatsApp</strong>
+            <span data-i18n="whatsappTileDescription">Chats, right here in your workspace</span>
+          </span>
+          <span class="app-tile-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-up-left-from-circle"></i></span>
+        </button>
+        <div class="app-tile app-tile-disabled" aria-disabled="true">
+          <span class="app-tile-icon"><i class="fa-regular fa-calendar" aria-hidden="true"></i></span>
+          <span class="app-tile-copy">
+            <strong data-i18n="calendarApp">Calendar</strong>
+            <span data-i18n="comingSoon">Coming soon</span>
+          </span>
+          <span class="app-coming-soon" data-i18n="soonBadge">SOON</span>
+        </div>
+        <div class="app-tile app-tile-disabled" aria-disabled="true">
+          <span class="app-tile-icon"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i></span>
+          <span class="app-tile-copy">
+            <strong data-i18n="notesApp">Notes</strong>
+            <span data-i18n="comingSoon">Coming soon</span>
+          </span>
+          <span class="app-coming-soon" data-i18n="soonBadge">SOON</span>
+        </div>
+      </div>
+
+      <p class="launcher-footnote" data-i18n="workspaceNote">Your account stays signed in when you switch between apps.</p>
+    </section>
+
+    <section class="whatsapp-app" id="whatsappApp" hidden aria-label="WhatsApp demo" data-i18n-aria="whatsappRegion">
+      <header class="whatsapp-topbar">
+        <button type="button" class="whatsapp-nav-button" id="backToApps" aria-label="All apps" data-i18n-aria="backToApps">
+          <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          <span data-i18n="backToApps">All apps</span>
+        </button>
+        <div class="whatsapp-brand">
+          <span class="whatsapp-brand-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span>
+          <div>
+            <strong>WhatsApp</strong>
+            <span data-i18n="whatsappDemo">Workspace demo</span>
+          </div>
+        </div>
+        <span class="whatsapp-user" id="whatsappUser"></span>
+      </header>
+
+      <div class="chat-shell">
+        <aside class="chat-sidebar" aria-label="Chats" data-i18n-aria="chatsTitle">
+          <div class="chat-sidebar-heading">
+            <div>
+              <p class="dashboard-eyebrow" data-i18n="chatsLabel">MESSAGES</p>
+              <h2 data-i18n="chatsTitle">Chats</h2>
+            </div>
+            <button type="button" class="chat-icon-button" id="newChatButton" aria-label="New chat" data-i18n-aria="newChat" title="New chat">
+              <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
+            </button>
+          </div>
+          <label class="chat-search">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input id="chatSearch" type="search" data-i18n-placeholder="searchChats" placeholder="Search or start a new chat" />
+          </label>
+          <div class="chat-list" id="chatList"></div>
+          <p class="chat-sidebar-footnote" data-i18n="chatListFooter">Registered workspace members</p>
+        </aside>
+
+        <section class="conversation-panel" id="conversationPanel" aria-label="Conversation" data-i18n-aria="conversationLabel">
+          <header class="conversation-header">
+            <div class="conversation-contact">
+              <span class="contact-avatar" id="activeChatAvatar"></span>
+              <div>
+                <h2 id="activeChatName"></h2>
+                <p id="activeChatStatus" class="chat-presence" data-i18n="offlineStatus">offline</p>
+              </div>
+            </div>
+            <div class="conversation-actions">
+              <button type="button" class="chat-icon-button" id="conversationInfoButton" aria-label="Conversation members" data-i18n-aria="conversationMembers" title="Conversation members"><i class="fa-solid fa-users" aria-hidden="true"></i></button>
+            </div>
+          </header>
+          <div class="pinned-message-banner" id="pinnedMessageBanner" hidden>
+            <i class="fa-solid fa-thumbtack" aria-hidden="true"></i>
+            <span id="pinnedMessageText"></span>
+          </div>
+          <div class="message-list" id="messageList" aria-live="polite"></div>
+          <form class="message-compose" id="messageForm">
+            <input id="attachmentInput" type="file" hidden />
+            <button type="button" class="compose-icon-button" id="attachmentButton" aria-label="Attach a file (up to 10 MB)" data-i18n-aria="attachFile" data-i18n-title="attachFile" title="Attach a file (up to 10 MB)">
+              <i class="fa-solid fa-paperclip" aria-hidden="true"></i>
+            </button>
+            <input class="message-input" id="messageInput" type="text" autocomplete="off" maxlength="1000" data-i18n-placeholder="typeMessage" placeholder="Type a message" />
+            <button type="button" class="compose-icon-button" id="recordVoiceButton" aria-label="Record a voice message" data-i18n-aria="recordVoice" data-i18n-title="recordVoice" title="Record a voice message">
+              <i class="fa-solid fa-microphone" aria-hidden="true"></i>
+            </button>
+            <button type="submit" class="send-message-button" aria-label="Send message" data-i18n-aria="sendMessage" title="Send message"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
+          </form>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="chat-dialog" id="chatDialog" aria-labelledby="chatDialogTitle">
+    <header class="chat-dialog-header">
+      <div>
+        <p class="dashboard-eyebrow" data-i18n="chatDialogEyebrow">CONTACTS</p>
+        <h2 id="chatDialogTitle" data-i18n="newChat">New chat</h2>
+      </div>
+      <button type="button" class="chat-icon-button" id="closeChatDialog" aria-label="Close" data-i18n-aria="closeDialog">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </header>
+    <div class="chat-dialog-tabs" role="tablist" aria-label="Chat type" data-i18n-aria="chatType">
+      <button type="button" class="chat-dialog-tab is-active" id="directChatTab" role="tab" aria-selected="true" data-i18n="directChat">Direct chat</button>
+      <button type="button" class="chat-dialog-tab" id="groupChatTab" role="tab" aria-selected="false" data-i18n="newGroup">New group</button>
+    </div>
+    <section class="chat-dialog-panel" id="directChatPanel" role="tabpanel" aria-labelledby="directChatTab">
+      <label class="chat-search dialog-search">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input id="contactSearch" type="search" data-i18n-placeholder="searchPeople" placeholder="Search registered people" />
+      </label>
+      <div class="contact-picker-list" id="contactPickerList"></div>
+    </section>
+    <section class="chat-dialog-panel" id="groupChatPanel" role="tabpanel" aria-labelledby="groupChatTab" hidden>
+      <form id="createGroupForm">
+        <label class="group-photo-picker">
+          <input type="file" id="groupPhotoInput" accept="image/png,image/jpeg,image/webp" />
+          <span class="group-photo-preview" id="groupPhotoPreview"><i class="fa-solid fa-camera" aria-hidden="true"></i></span>
+          <span data-i18n="chooseGroupPhoto">Choose group photo</span>
+        </label>
+        <label class="group-name-label">
+          <span data-i18n="groupName">Group name</span>
+          <input type="text" id="groupNameInput" maxlength="60" required />
+        </label>
+        <p class="group-members-label" data-i18n="chooseMembers">Add members</p>
+        <div class="contact-picker-list group-members-list" id="groupMembersList"></div>
+        <button type="submit" class="main-btn create-group-button" data-i18n="createGroup">Create group</button>
+      </form>
+    </section>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
